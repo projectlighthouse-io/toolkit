@@ -161,8 +161,16 @@ fn refresh_query_cache() -> Result<(), String> {
     status(Command::new("cargo").args(["sqlx", "prepare"]), SQLX_INSTALL)
 }
 
+/// Set on every `cargo run` art starts. Seeing it means `cargo run` started art
+/// itself (no app here, e.g. the toolkit checkout), which would recurse forever.
+const FORWARDED: &str = "ART_FORWARDED";
+
 fn forward(args: &[String]) -> ExitCode {
-    match Command::new("cargo").args(["run", "--quiet", "--"]).args(args).status() {
+    if std::env::var_os(FORWARDED).is_some() {
+        eprintln!("art: `cargo run` started art itself; run art from an app directory");
+        return ExitCode::FAILURE;
+    }
+    match Command::new("cargo").args(["run", "--quiet", "--"]).args(args).env(FORWARDED, "1").status() {
         Ok(s) => ExitCode::from(s.code().unwrap_or(1) as u8),
         Err(e) => {
             eprintln!("art: cargo: {e}");
@@ -216,7 +224,7 @@ fn dev() -> Result<(), String> {
 
     export_types();
     loop {
-        let mut app = Command::new("cargo").args(["run", "--", "serve"]).spawn().map_err(|e| format!("cargo: {e}"))?;
+        let mut app = Command::new("cargo").args(["run", "--", "serve"]).env(FORWARDED, "1").spawn().map_err(|e| format!("cargo: {e}"))?;
 
         let mut changed = vec![];
         loop {
