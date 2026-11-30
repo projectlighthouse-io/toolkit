@@ -61,20 +61,28 @@ impl Vite {
     /// `public` is the public directory: `hot` and `build/` live in it.
     pub fn load(public: impl AsRef<Path>, entries: &[&str]) -> Result<Self, Error> {
         let public = public.as_ref();
-        let entries: Vec<String> = entries.iter().map(|e| e.to_string()).collect();
-        let manifest_path = public.join("build/.vite/manifest.json");
-
-        let (built, hash) = match fs::read(&manifest_path) {
-            Ok(bytes) => {
-                let manifest: BTreeMap<String, Chunk> =
-                    serde_json::from_slice(&bytes).map_err(|e| Error::Manifest(e.to_string()))?;
-                (Some(manifest_tags(&manifest, &entries)?), format!("{:016x}", fnv1a(&bytes)))
-            }
+        match fs::read(public.join("build/.vite/manifest.json")) {
+            Ok(bytes) => Self::from_manifest(public, Some(&bytes), entries),
             // No build yet: fine in dev, where the hot file takes over.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (None, String::new()),
-            Err(e) => return Err(Error::Manifest(e.to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::from_manifest(public, None, entries),
+            Err(e) => Err(Error::Manifest(e.to_string())),
+        }
+    }
+
+    /// [`load`](Self::load) with the manifest's bytes given, for apps that embed their
+    /// build (`include_bytes!`). `None`: no build. `public` is still where `hot` is
+    /// looked for, so the dev server keeps working.
+    pub fn from_manifest(public: impl AsRef<Path>, manifest: Option<&[u8]>, entries: &[&str]) -> Result<Self, Error> {
+        let entries: Vec<String> = entries.iter().map(|e| e.to_string()).collect();
+        let (built, hash) = match manifest {
+            Some(bytes) => {
+                let manifest: BTreeMap<String, Chunk> =
+                    serde_json::from_slice(bytes).map_err(|e| Error::Manifest(e.to_string()))?;
+                (Some(manifest_tags(&manifest, &entries)?), format!("{:016x}", fnv1a(bytes)))
+            }
+            None => (None, String::new()),
         };
-        Ok(Vite { hot: public.join("hot"), entries, built, hash })
+        Ok(Vite { hot: public.as_ref().join("hot"), entries, built, hash })
     }
 
     /// `<script>` and `<link>` tags for the entry points.
@@ -166,6 +174,17 @@ mod tests {
         fs::write(d.join("hot"), "http://localhost:5173\n").unwrap();
         assert!(v.tags().starts_with(r#"<script type="module" src="http://localhost:5173/@vite/client">"#));
         assert!(v.tags().ends_with(r#"src="http://localhost:5173/app.ts"></script>"#));
+    }
+
+    #[test]
+    fn manifest_given_as_bytes() {
+        let d = tmp("bytes");
+        let manifest = br#"{"app.ts":{"file":"assets/app.js","isEntry":true}}"#;
+        let v = Vite::from_manifest(&d, Some(manifest), &["app.ts"]).unwrap();
+        assert_eq!(v.tags(), r#"<script type="module" src="/build/assets/app.js"></script>"#);
+        assert_eq!(v.manifest_hash().len(), 16);
+        let none = Vite::from_manifest(&d, None, &["app.ts"]).unwrap();
+        assert_eq!((none.tags().as_str(), none.manifest_hash()), ("", ""));
     }
 
     #[test]

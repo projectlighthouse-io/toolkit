@@ -115,6 +115,31 @@ pub fn load<T: DeserializeOwned>(dir: impl AsRef<Path>) -> Result<Loaded<T>, Err
     load_from(dir.as_ref(), app_env.as_deref(), &lookup)
 }
 
+/// [`load`], with the files given instead of read from a directory: `(name, toml)` pairs
+/// such as `("default", include_str!("../config/default.toml"))`, for apps that embed
+/// their config. `default` is required; the file named by `APP_ENV`, if any, overrides it.
+pub fn load_str<T: DeserializeOwned>(files: &[(&str, &str)]) -> Result<Loaded<T>, Error> {
+    match dotenvy::dotenv() {
+        Err(e) if !e.not_found() => return Err(Error::DotEnv(e.to_string())),
+        _ => {}
+    }
+    let app_env = lookup("APP_ENV").map_err(Error::Files)?;
+    load_str_from(files, app_env.as_deref(), &lookup)
+}
+
+fn load_str_from<T: DeserializeOwned>(files: &[(&str, &str)], app_env: Option<&str>, lookup: Lookup<'_>) -> Result<Loaded<T>, Error> {
+    let file = |name: &str| files.iter().find(|(n, _)| *n == name).map(|(_, toml)| *toml);
+    let default = file("default").ok_or_else(|| Error::Files("no embedded `default` config".into()))?;
+    let mut sources = vec![config::File::from_str(default, config::FileFormat::Toml)];
+    if let Some(env) = app_env {
+        check_env_name(env)?;
+        if let Some(toml) = file(env) {
+            sources.push(config::File::from_str(toml, config::FileFormat::Toml));
+        }
+    }
+    resolve(sources, lookup)
+}
+
 /// An env var; set but empty counts as unset.
 fn lookup(var: &str) -> Result<Option<String>, String> {
     match std::env::var(var) {
@@ -128,16 +153,34 @@ fn lookup(var: &str) -> Result<Option<String>, String> {
 type Lookup<'a> = &'a dyn Fn(&str) -> Result<Option<String>, String>;
 
 fn load_from<T: DeserializeOwned>(dir: &Path, app_env: Option<&str>, lookup: Lookup<'_>) -> Result<Loaded<T>, Error> {
-    let mut builder = config::Config::builder();
     let default = find(dir, "default")?.ok_or_else(|| Error::Files(format!("no default.{{toml,json,yaml}} in {}", dir.display())))?;
-    builder = builder.add_source(config::File::from(default));
+    let mut sources = vec![config::File::from(default)];
     if let Some(env) = app_env {
-        if env.is_empty() || !env.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') || env == "default" {
-            return Err(Error::Files(format!("APP_ENV `{env}` must be a plain name (letters, digits, `_`, `-`), not `default`")));
-        }
+        check_env_name(env)?;
         if let Some(path) = find(dir, env)? {
-            builder = builder.add_source(config::File::from(path));
+            sources.push(config::File::from(path));
         }
+    }
+    resolve(sources, lookup)
+}
+
+/// `APP_ENV` names a file: a plain name only.
+fn check_env_name(env: &str) -> Result<(), Error> {
+    if env.is_empty() || !env.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') || env == "default" {
+        return Err(Error::Files(format!("APP_ENV `{env}` must be a plain name (letters, digits, `_`, `-`), not `default`")));
+    }
+    Ok(())
+}
+
+/// Merge `sources` in order (later keys win), resolve `env(...)` values, deserialize.
+fn resolve<T, S>(sources: Vec<S>, lookup: Lookup<'_>) -> Result<Loaded<T>, Error>
+where
+    T: DeserializeOwned,
+    S: Source + Send + Sync + 'static,
+{
+    let mut builder = config::Config::builder();
+    for source in sources {
+        builder = builder.add_source(source);
     }
     let tree = builder.build().and_then(|c| c.collect()).map_err(Error::Source)?;
 
@@ -380,6 +423,17 @@ hosts = ["a", "env(EXTRA_HOST)", "b"]
         assert!(!l.listing.show().contains("s3cr3t"), "{}", l.listing.show());
         assert!(l.listing.show().lines().any(|line| line.starts_with("key ") && line.ends_with("<redacted>")), "{}", l.listing.show());
         assert!(l.listing.show_secret_values().lines().any(|line| line.starts_with("key ") && line.ends_with("s3cr3t")));
+    }
+
+    #[test]
+    fn embedded_files_load_like_a_directory() {
+        let files = [("default", BASE), ("production", "debug = true\n")];
+        let l = load_str_from::<App>(&files, Some("production"), &env(&[("APP_KEY", "k")])).unwrap();
+        assert_eq!(l.value.name, "demo");
+        assert!(l.value.debug, "the APP_ENV file overrides default");
+        let l = load_str_from::<App>(&files, Some("staging"), &env(&[("APP_KEY", "k")])).unwrap();
+        assert!(!l.value.debug, "no file for this APP_ENV: default only");
+        assert!(matches!(load_str_from::<App>(&files[1..], None, &env(&[])), Err(Error::Files(_))), "default is required");
     }
 
     #[test]

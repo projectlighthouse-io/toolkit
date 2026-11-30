@@ -33,7 +33,7 @@
 mod load;
 
 #[cfg(feature = "load")]
-pub use load::{Error, Listing, Loaded, load};
+pub use load::{Error, Listing, Loaded, load, load_str};
 pub use secrecy::{ExposeSecret, SecretString};
 /// For `#[serde(crate = "configured::serde")]`: crates derive through this
 /// re-export and need no `serde` dependency of their own.

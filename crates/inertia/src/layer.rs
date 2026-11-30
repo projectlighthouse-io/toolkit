@@ -165,6 +165,18 @@ impl InertiaLayer {
         self
     }
 
+    /// [`root_template`](Self::root_template), but the HTML itself rather than a path:
+    /// for apps that embed their files (`include_str!`). Without `{{ inertia }}` an error
+    /// is logged and the built-in shell is used.
+    pub fn root_html(mut self, html: &str) -> Self {
+        if html.contains("{{ inertia }}") {
+            self.cfg.root = html.into();
+        } else {
+            tracing::error!("inertia root template has no `{{{{ inertia }}}}`; using the built-in one");
+        }
+        self
+    }
+
     /// Render first visits on the Inertia SSR server at `url`
     /// (`http://127.0.0.1:13714`). Falls back to client rendering if it is
     /// down, slow or failing.

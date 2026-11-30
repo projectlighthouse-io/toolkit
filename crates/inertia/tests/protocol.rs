@@ -232,3 +232,13 @@ async fn history_flags_and_real_statuses() {
     r.get("/", |_: ()| async { inertia::render("home", ()) });
     assert_eq!(send(&r.build(()).unwrap(), Method::GET, "/", &[]).await.0.as_u16(), 599);
 }
+
+#[tokio::test]
+async fn root_html_given_as_a_string() {
+    let mut r = Router::new();
+    r.get("/runs/1", show);
+    r.layer(inertia::layer().version("v1").root_html("<main data-shell>{{ inertia }}</main>"));
+    let (status, _, html) = send(&r.build(()).unwrap(), Method::GET, "/runs/1", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.starts_with("<main data-shell>") && html.contains(r#"data-page="app""#), "{html}");
+}
