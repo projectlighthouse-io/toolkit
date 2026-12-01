@@ -22,7 +22,7 @@ async fn insert(conn: &mut PgConnection, job: &NewJob) -> Result<JobId, sqlx::Er
         "insert into jobs (queue, name, payload, max_attempts, available_at, created_at)
          values ($1, $2, $3, $4, {NOW} + $5, {NOW}) returning id"
     );
-    let (id,): (i64,) = sqlx::query_as(&sql)
+    let (id,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
         .bind(&job.queue)
         .bind(&job.name)
         .bind(&job.payload)
@@ -52,7 +52,7 @@ impl Store for PostgresStore {
              )
              returning id, queue, name, payload, attempts, max_attempts"
         );
-        let rows: Vec<(i64, String, String, String, i32, i32)> = sqlx::query_as(&sql)
+        let rows: Vec<(i64, String, String, String, i32, i32)> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql))
             .bind(queues)
             .bind(limit as i64)
             .bind(visibility.as_secs() as i64)
@@ -69,21 +69,21 @@ impl Store for PostgresStore {
     async fn fail(&self, id: JobId, error: &str, retry_in: Option<Duration>) -> Result<(), Error> {
         if let Some(delay) = retry_in {
             let sql = format!("update jobs set reserved_until = null, available_at = {NOW} + $2, last_error = $3 where id = $1");
-            sqlx::query(&sql).bind(id.0).bind(delay.as_secs() as i64).bind(error).execute(&self.0).await?;
+            sqlx::query(sqlx::AssertSqlSafe(&*sql)).bind(id.0).bind(delay.as_secs() as i64).bind(error).execute(&self.0).await?;
         } else {
             let sql = format!(
                 "with moved as (delete from jobs where id = $1 returning *)
                  insert into failed_jobs (id, queue, name, payload, attempts, max_attempts, error, failed_at)
                  select id, queue, name, payload, attempts, max_attempts, $2, {NOW} from moved"
             );
-            sqlx::query(&sql).bind(id.0).bind(error).execute(&self.0).await?;
+            sqlx::query(sqlx::AssertSqlSafe(&*sql)).bind(id.0).bind(error).execute(&self.0).await?;
         }
         Ok(())
     }
 
     async fn extend(&self, id: JobId, visibility: Duration) -> Result<(), Error> {
         let sql = format!("update jobs set reserved_until = {NOW} + $2 where id = $1");
-        sqlx::query(&sql).bind(visibility.as_secs() as i64).bind(id.0).execute(&self.0).await?;
+        sqlx::query(sqlx::AssertSqlSafe(&*sql)).bind(visibility.as_secs() as i64).bind(id.0).execute(&self.0).await?;
         Ok(())
     }
 
@@ -94,7 +94,7 @@ impl Store for PostgresStore {
              select queue, name, payload, max_attempts, {NOW}, {NOW} from moved
              returning id"
         );
-        let row: Option<(i64,)> = sqlx::query_as(&sql).bind(id.0).fetch_optional(&self.0).await?;
+        let row: Option<(i64,)> = sqlx::query_as(sqlx::AssertSqlSafe(&*sql)).bind(id.0).fetch_optional(&self.0).await?;
         Ok(row.map(|(id,)| JobId(id)))
     }
 }

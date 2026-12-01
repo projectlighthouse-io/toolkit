@@ -7,7 +7,7 @@ description = "Typed pool handles and explicit transactions over sqlx"
 
 [dependencies]
 configured = { path = "../configured", default-features = false, optional = true }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio"] }
 serde = { version = "1", optional = true }
 uuid = { version = "1.10", features = ["v7"], optional = true }
 ts-rs = { version = "12", optional = true }
@@ -29,7 +29,7 @@ configured = ["dep:configured"]
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 toml = "0.9"
 ts-rs = "12"

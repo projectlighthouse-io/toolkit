@@ -98,7 +98,7 @@ mod sql {
     where
         Vec<u8>: Encode<'q, DB>,
     {
-        fn encode_by_ref(&self, buf: &mut <DB as Database>::ArgumentBuffer<'q>) -> Result<IsNull, BoxDynError> {
+        fn encode_by_ref(&self, buf: &mut <DB as Database>::ArgumentBuffer) -> Result<IsNull, BoxDynError> {
             self.sealed.encode_by_ref(buf)
         }
     }

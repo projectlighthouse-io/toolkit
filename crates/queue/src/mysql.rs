@@ -22,7 +22,7 @@ async fn insert(conn: &mut MySqlConnection, job: &NewJob) -> Result<JobId, sqlx:
         "insert into jobs (queue, name, payload, max_attempts, available_at, created_at)
          values (?, ?, ?, ?, {NOW} + ?, {NOW})"
     );
-    let res = sqlx::query(&sql)
+    let res = sqlx::query(sqlx::AssertSqlSafe(&*sql))
         .bind(&job.queue)
         .bind(&job.name)
         .bind(&job.payload)
@@ -52,7 +52,7 @@ impl Store for MysqlStore {
              for update skip locked",
             placeholders(queues.len())
         );
-        let mut q = sqlx::query_as::<_, (i64,)>(&select);
+        let mut q = sqlx::query_as::<_, (i64,)>(sqlx::AssertSqlSafe(&*select));
         for queue in queues {
             q = q.bind(queue);
         }
@@ -64,14 +64,14 @@ impl Store for MysqlStore {
 
         let list = placeholders(ids.len());
         let update = format!("update jobs set reserved_until = {NOW} + ?, attempts = attempts + 1 where id in ({list})");
-        let mut u = sqlx::query(&update).bind(visibility.as_secs() as i64);
+        let mut u = sqlx::query(sqlx::AssertSqlSafe(&*update)).bind(visibility.as_secs() as i64);
         for id in &ids {
             u = u.bind(id);
         }
         u.execute(&mut *tx).await?;
 
         let read = format!("select id, queue, name, payload, attempts, max_attempts from jobs where id in ({list})");
-        let mut r = sqlx::query_as::<_, (i64, String, String, String, i32, i32)>(&read);
+        let mut r = sqlx::query_as::<_, (i64, String, String, String, i32, i32)>(sqlx::AssertSqlSafe(&*read));
         for id in &ids {
             r = r.bind(id);
         }
@@ -88,7 +88,7 @@ impl Store for MysqlStore {
     async fn fail(&self, id: JobId, error: &str, retry_in: Option<Duration>) -> Result<(), Error> {
         if let Some(delay) = retry_in {
             let sql = format!("update jobs set reserved_until = null, available_at = {NOW} + ?, last_error = ? where id = ?");
-            sqlx::query(&sql).bind(delay.as_secs() as i64).bind(error).bind(id.0).execute(&self.0).await?;
+            sqlx::query(sqlx::AssertSqlSafe(&*sql)).bind(delay.as_secs() as i64).bind(error).bind(id.0).execute(&self.0).await?;
             return Ok(());
         }
         let mut tx = self.0.begin().await?;
@@ -96,7 +96,7 @@ impl Store for MysqlStore {
             "insert into failed_jobs (id, queue, name, payload, attempts, max_attempts, error, failed_at)
              select id, queue, name, payload, attempts, max_attempts, ?, {NOW} from jobs where id = ?"
         );
-        sqlx::query(&sql).bind(error).bind(id.0).execute(&mut *tx).await?;
+        sqlx::query(sqlx::AssertSqlSafe(&*sql)).bind(error).bind(id.0).execute(&mut *tx).await?;
         sqlx::query("delete from jobs where id = ?").bind(id.0).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(())
@@ -104,7 +104,7 @@ impl Store for MysqlStore {
 
     async fn extend(&self, id: JobId, visibility: Duration) -> Result<(), Error> {
         let sql = format!("update jobs set reserved_until = {NOW} + ? where id = ?");
-        sqlx::query(&sql).bind(visibility.as_secs() as i64).bind(id.0).execute(&self.0).await?;
+        sqlx::query(sqlx::AssertSqlSafe(&*sql)).bind(visibility.as_secs() as i64).bind(id.0).execute(&self.0).await?;
         Ok(())
     }
 
@@ -114,7 +114,7 @@ impl Store for MysqlStore {
             "insert into jobs (queue, name, payload, max_attempts, available_at, created_at)
              select queue, name, payload, max_attempts, {NOW}, {NOW} from failed_jobs where id = ?"
         );
-        let res = sqlx::query(&sql).bind(id.0).execute(&mut *tx).await?;
+        let res = sqlx::query(sqlx::AssertSqlSafe(&*sql)).bind(id.0).execute(&mut *tx).await?;
         if res.rows_affected() == 0 {
             tx.commit().await?;
             return Ok(None);

@@ -21,7 +21,7 @@ totp-rs = { version = "5.7", default-features = false }
 tracing = "0.1"
 
 configured = { path = "../configured", default-features = false, optional = true }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "uuid"], optional = true }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "uuid"], optional = true }
 throttle = { path = "../throttle", optional = true }
 ts-rs = { version = "12", optional = true }
 

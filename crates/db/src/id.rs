@@ -114,7 +114,7 @@ impl<'q, T, DB: Database> Encode<'q, DB> for Uuid<T>
 where
     RawUuid: Encode<'q, DB>,
 {
-    fn encode_by_ref(&self, buf: &mut <DB as Database>::ArgumentBuffer<'q>) -> Result<IsNull, BoxDynError> {
+    fn encode_by_ref(&self, buf: &mut <DB as Database>::ArgumentBuffer) -> Result<IsNull, BoxDynError> {
         self.0.encode_by_ref(buf)
     }
 }

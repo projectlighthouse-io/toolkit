@@ -14,7 +14,7 @@ tokio = { version = "1", features = ["rt", "time", "sync", "macros", "signal"] }
 tracing = "0.1"
 
 clap = { version = "4", features = ["derive"], optional = true }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio"], optional = true }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio"], optional = true }
 
 [features]
 # SQL stores. Publish the tables with `art publish queue [--driver sqlite|mysql]`.

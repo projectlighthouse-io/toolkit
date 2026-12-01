@@ -89,7 +89,7 @@ macro_rules! rotate_impl {
                 let update = statement(format!("update {table} set {column} = ? where {id} = ? and {column} = ?"), $numbered);
                 let (mut done, mut after) = (Rotated::default(), i64::MIN);
                 loop {
-                    let rows: Vec<(i64, Vec<u8>)> = sqlx::query_as(&select).bind(after).bind(BATCH).fetch_all(self).await?;
+                    let rows: Vec<(i64, Vec<u8>)> = sqlx::query_as(sqlx::AssertSqlSafe(&*select)).bind(after).bind(BATCH).fetch_all(self).await?;
                     let Some(&(last, _)) = rows.last() else { break };
                     after = last;
                     for (row, sealed) in rows {
@@ -98,7 +98,7 @@ macro_rules! rotate_impl {
                             Some(None) => done.current += 1,
                             Some(Some(_)) if dry_run => done.rotated += 1,
                             Some(Some(new)) => {
-                                let hit = sqlx::query(&update).bind(new).bind(row).bind(&sealed).execute(self).await?.rows_affected();
+                                let hit = sqlx::query(sqlx::AssertSqlSafe(&*update)).bind(new).bind(row).bind(&sealed).execute(self).await?.rows_affected();
                                 if hit > 0 { done.rotated += 1 } else { done.current += 1 }
                             }
                         }

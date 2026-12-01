@@ -56,10 +56,10 @@ macro_rules! sql_store {
 
         impl crate::Store for $name {
             async fn add(&self, p: NewPasskey) -> Result<(), Error> {
-                sqlx::query(&statement(
+                sqlx::query(sqlx::AssertSqlSafe(&*statement(
                     "insert into passkeys (public_id, user_id, name, credential_id, user_handle, credential, created_at) values (?, ?, ?, ?, ?, ?, ?)",
                     $numbered,
-                ))
+                )))
                 .bind(p.public_id)
                 .bind(p.user_id)
                 .bind(p.name)
@@ -74,7 +74,7 @@ macro_rules! sql_store {
             }
 
             async fn passkeys(&self, user: i64) -> Result<Vec<Passkey>, Error> {
-                let rows: Vec<Row> = sqlx::query_as(&statement(&format!("{SELECT} where user_id = ? order by id desc"), $numbered))
+                let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement(&format!("{SELECT} where user_id = ? order by id desc"), $numbered)))
                     .bind(user)
                     .fetch_all(&self.pool)
                     .await
@@ -83,7 +83,7 @@ macro_rules! sql_store {
             }
 
             async fn by_credential_id(&self, credential_id: &[u8]) -> Result<Option<Passkey>, Error> {
-                let row: Option<Row> = sqlx::query_as(&statement(&format!("{SELECT} where credential_id = ?"), $numbered))
+                let row: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement(&format!("{SELECT} where credential_id = ?"), $numbered)))
                     .bind(credential_id)
                     .fetch_optional(&self.pool)
                     .await
@@ -92,7 +92,7 @@ macro_rules! sql_store {
             }
 
             async fn used(&self, id: i64, credential: &Credential, now: i64) -> Result<(), Error> {
-                sqlx::query(&statement("update passkeys set credential = ?, last_used_at = ? where id = ?", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("update passkeys set credential = ?, last_used_at = ? where id = ?", $numbered)))
                     .bind(Json(credential))
                     .bind(now)
                     .bind(id)
@@ -104,14 +104,14 @@ macro_rules! sql_store {
 
             async fn rename(&self, user: i64, passkey: Uuid<Passkey>, name: &str) -> Result<bool, Error> {
                 // MySQL counts changed rows: renaming to the same name must still find the row.
-                let found: Option<(i64,)> = sqlx::query_as(&statement("select id from passkeys where user_id = ? and public_id = ?", $numbered))
+                let found: Option<(i64,)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select id from passkeys where user_id = ? and public_id = ?", $numbered)))
                     .bind(user)
                     .bind(passkey)
                     .fetch_optional(&self.pool)
                     .await
                     .map_err(failed)?;
                 let Some((id,)) = found else { return Ok(false) };
-                sqlx::query(&statement("update passkeys set name = ? where id = ?", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("update passkeys set name = ? where id = ?", $numbered)))
                     .bind(name)
                     .bind(id)
                     .execute(&self.pool)
@@ -121,7 +121,7 @@ macro_rules! sql_store {
             }
 
             async fn delete(&self, user: i64, passkey: Uuid<Passkey>) -> Result<bool, Error> {
-                let done = sqlx::query(&statement("delete from passkeys where user_id = ? and public_id = ?", $numbered))
+                let done = sqlx::query(sqlx::AssertSqlSafe(&*statement("delete from passkeys where user_id = ? and public_id = ?", $numbered)))
                     .bind(user)
                     .bind(passkey)
                     .execute(&self.pool)
@@ -131,7 +131,7 @@ macro_rules! sql_store {
             }
 
             async fn delete_all(&self, user: i64) -> Result<(), Error> {
-                sqlx::query(&statement("delete from passkeys where user_id = ?", $numbered)).bind(user).execute(&self.pool).await.map_err(failed)?;
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("delete from passkeys where user_id = ?", $numbered))).bind(user).execute(&self.pool).await.map_err(failed)?;
                 Ok(())
             }
         }

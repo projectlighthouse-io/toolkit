@@ -17,7 +17,7 @@ tracing = "0.1"
 
 auth = { path = "../auth", optional = true }
 session = { path = "../session", features = ["route"], optional = true }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "uuid"], optional = true }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "uuid"], optional = true }
 ts-rs = { version = "12", optional = true }
 
 [features]

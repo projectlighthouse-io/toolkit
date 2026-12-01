@@ -13,7 +13,7 @@ clap = { version = "4", features = ["derive"], optional = true }
 route = { path = "../route", optional = true }
 tower = { version = "0.5", optional = true }
 tracing = { version = "0.1", optional = true }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio"], optional = true }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio"], optional = true }
 
 [features]
 # SQL stores, for limits shared by several servers.

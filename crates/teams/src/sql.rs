@@ -96,14 +96,14 @@ macro_rules! sql_store {
             async fn create_org(&self, owner: i64, name: &str) -> Result<Org, Error> {
                 let uuid = Uuid::new();
                 let mut tx = self.pool.begin().await.map_err(failed)?;
-                sqlx::query(&statement("insert into organizations (uuid, name) values (?, ?)", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("insert into organizations (uuid, name) values (?, ?)", $numbered)))
                     .bind(uuid)
                     .bind(name)
                     .execute(&mut *tx)
                     .await
                     .map_err(failed)?;
                 let (id,): (i64,) = sqlx::query_as($last_id).fetch_one(&mut *tx).await.map_err(failed)?;
-                sqlx::query(&statement("insert into organization_members (organization_id, user_id, role) values (?, ?, ?)", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("insert into organization_members (organization_id, user_id, role) values (?, ?, ?)", $numbered)))
                     .bind(id)
                     .bind(owner)
                     .bind(O::OWNER.key())
@@ -115,7 +115,7 @@ macro_rules! sql_store {
             }
 
             async fn org(&self, id: i64) -> Result<Option<Org>, Error> {
-                let row = sqlx::query_as(&statement("select id, uuid, name from organizations where id = ?", $numbered))
+                let row = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select id, uuid, name from organizations where id = ?", $numbered)))
                     .bind(id)
                     .fetch_optional(&self.pool)
                     .await
@@ -124,7 +124,7 @@ macro_rules! sql_store {
             }
 
             async fn org_by_uuid(&self, id: Uuid<Org>) -> Result<Option<Org>, Error> {
-                let row = sqlx::query_as(&statement("select id, uuid, name from organizations where uuid = ?", $numbered))
+                let row = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select id, uuid, name from organizations where uuid = ?", $numbered)))
                     .bind(id)
                     .fetch_optional(&self.pool)
                     .await
@@ -133,7 +133,7 @@ macro_rules! sql_store {
             }
 
             async fn rename_org(&self, id: i64, name: &str) -> Result<(), Error> {
-                sqlx::query(&statement("update organizations set name = ? where id = ?", $numbered)).bind(name).bind(id).execute(&self.pool).await.map_err(failed)?;
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("update organizations set name = ? where id = ?", $numbered))).bind(name).bind(id).execute(&self.pool).await.map_err(failed)?;
                 Ok(())
             }
 
@@ -147,13 +147,13 @@ macro_rules! sql_store {
                     "delete from organization_members where organization_id = ?",
                     "delete from organizations where id = ?",
                 ] {
-                    sqlx::query(&statement(sql, $numbered)).bind(id).execute(&mut *tx).await.map_err(failed)?;
+                    sqlx::query(sqlx::AssertSqlSafe(&*statement(sql, $numbered))).bind(id).execute(&mut *tx).await.map_err(failed)?;
                 }
                 tx.commit().await.map_err(failed)
             }
 
             async fn org_role(&self, org: i64, user: i64) -> Result<Option<O>, Error> {
-                let row: Option<(String,)> = sqlx::query_as(&statement("select role from organization_members where organization_id = ? and user_id = ?", $numbered))
+                let row: Option<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select role from organization_members where organization_id = ? and user_id = ?", $numbered)))
                     .bind(org)
                     .bind(user)
                     .fetch_optional(&self.pool)
@@ -164,13 +164,13 @@ macro_rules! sql_store {
 
             async fn set_org_role(&self, org: i64, user: i64, r: O) -> Result<(), Error> {
                 let mut tx = self.pool.begin().await.map_err(failed)?;
-                sqlx::query(&statement("delete from organization_members where organization_id = ? and user_id = ?", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("delete from organization_members where organization_id = ? and user_id = ?", $numbered)))
                     .bind(org)
                     .bind(user)
                     .execute(&mut *tx)
                     .await
                     .map_err(failed)?;
-                sqlx::query(&statement("insert into organization_members (organization_id, user_id, role) values (?, ?, ?)", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("insert into organization_members (organization_id, user_id, role) values (?, ?, ?)", $numbered)))
                     .bind(org)
                     .bind(user)
                     .bind(r.key())
@@ -182,13 +182,13 @@ macro_rules! sql_store {
 
             async fn remove_org_member(&self, org: i64, user: i64) -> Result<(), Error> {
                 let mut tx = self.pool.begin().await.map_err(failed)?;
-                sqlx::query(&statement("delete from team_members where user_id = ? and team_id in (select id from teams where organization_id = ?)", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("delete from team_members where user_id = ? and team_id in (select id from teams where organization_id = ?)", $numbered)))
                     .bind(user)
                     .bind(org)
                     .execute(&mut *tx)
                     .await
                     .map_err(failed)?;
-                sqlx::query(&statement("delete from organization_members where organization_id = ? and user_id = ?", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("delete from organization_members where organization_id = ? and user_id = ?", $numbered)))
                     .bind(org)
                     .bind(user)
                     .execute(&mut *tx)
@@ -198,7 +198,7 @@ macro_rules! sql_store {
             }
 
             async fn org_members(&self, org: i64) -> Result<Vec<Member<O>>, Error> {
-                let rows = sqlx::query_as(&statement("select user_id, role from organization_members where organization_id = ? order by user_id", $numbered))
+                let rows = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select user_id, role from organization_members where organization_id = ? order by user_id", $numbered)))
                     .bind(org)
                     .fetch_all(&self.pool)
                     .await
@@ -207,10 +207,10 @@ macro_rules! sql_store {
             }
 
             async fn orgs_of(&self, user: i64) -> Result<Vec<(Org, O)>, Error> {
-                let rows: Vec<(i64, Uuid<Org>, String, String)> = sqlx::query_as(&statement(
+                let rows: Vec<(i64, Uuid<Org>, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement(
                     "select o.id, o.uuid, o.name, m.role from organizations o join organization_members m on m.organization_id = o.id where m.user_id = ? order by o.id",
                     $numbered,
-                ))
+                )))
                 .bind(user)
                 .fetch_all(&self.pool)
                 .await
@@ -221,7 +221,7 @@ macro_rules! sql_store {
             async fn create_team(&self, owner: i64, org: Option<i64>, name: &str) -> Result<Team, Error> {
                 let uuid = Uuid::new();
                 let mut tx = self.pool.begin().await.map_err(failed)?;
-                sqlx::query(&statement("insert into teams (uuid, organization_id, name) values (?, ?, ?)", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("insert into teams (uuid, organization_id, name) values (?, ?, ?)", $numbered)))
                     .bind(uuid)
                     .bind(org)
                     .bind(name)
@@ -229,7 +229,7 @@ macro_rules! sql_store {
                     .await
                     .map_err(named)?;
                 let (id,): (i64,) = sqlx::query_as($last_id).fetch_one(&mut *tx).await.map_err(failed)?;
-                sqlx::query(&statement("insert into team_members (team_id, user_id, role) values (?, ?, ?)", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("insert into team_members (team_id, user_id, role) values (?, ?, ?)", $numbered)))
                     .bind(id)
                     .bind(owner)
                     .bind(R::OWNER.key())
@@ -241,7 +241,7 @@ macro_rules! sql_store {
             }
 
             async fn team(&self, id: i64) -> Result<Option<Team>, Error> {
-                let row = sqlx::query_as(&statement("select id, uuid, organization_id, name from teams where id = ?", $numbered))
+                let row = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select id, uuid, organization_id, name from teams where id = ?", $numbered)))
                     .bind(id)
                     .fetch_optional(&self.pool)
                     .await
@@ -250,7 +250,7 @@ macro_rules! sql_store {
             }
 
             async fn team_by_uuid(&self, id: Uuid<Team>) -> Result<Option<Team>, Error> {
-                let row = sqlx::query_as(&statement("select id, uuid, organization_id, name from teams where uuid = ?", $numbered))
+                let row = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select id, uuid, organization_id, name from teams where uuid = ?", $numbered)))
                     .bind(id)
                     .fetch_optional(&self.pool)
                     .await
@@ -259,7 +259,7 @@ macro_rules! sql_store {
             }
 
             async fn rename_team(&self, id: i64, name: &str) -> Result<(), Error> {
-                sqlx::query(&statement("update teams set name = ? where id = ?", $numbered)).bind(name).bind(id).execute(&self.pool).await.map_err(named)?;
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("update teams set name = ? where id = ?", $numbered))).bind(name).bind(id).execute(&self.pool).await.map_err(named)?;
                 Ok(())
             }
 
@@ -270,13 +270,13 @@ macro_rules! sql_store {
                     "delete from team_members where team_id = ?",
                     "delete from teams where id = ?",
                 ] {
-                    sqlx::query(&statement(sql, $numbered)).bind(id).execute(&mut *tx).await.map_err(failed)?;
+                    sqlx::query(sqlx::AssertSqlSafe(&*statement(sql, $numbered))).bind(id).execute(&mut *tx).await.map_err(failed)?;
                 }
                 tx.commit().await.map_err(failed)
             }
 
             async fn team_role(&self, team: i64, user: i64) -> Result<Option<R>, Error> {
-                let row: Option<(String,)> = sqlx::query_as(&statement("select role from team_members where team_id = ? and user_id = ?", $numbered))
+                let row: Option<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select role from team_members where team_id = ? and user_id = ?", $numbered)))
                     .bind(team)
                     .bind(user)
                     .fetch_optional(&self.pool)
@@ -287,13 +287,13 @@ macro_rules! sql_store {
 
             async fn set_team_role(&self, team: i64, user: i64, r: R) -> Result<(), Error> {
                 let mut tx = self.pool.begin().await.map_err(failed)?;
-                sqlx::query(&statement("delete from team_members where team_id = ? and user_id = ?", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("delete from team_members where team_id = ? and user_id = ?", $numbered)))
                     .bind(team)
                     .bind(user)
                     .execute(&mut *tx)
                     .await
                     .map_err(failed)?;
-                sqlx::query(&statement("insert into team_members (team_id, user_id, role) values (?, ?, ?)", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("insert into team_members (team_id, user_id, role) values (?, ?, ?)", $numbered)))
                     .bind(team)
                     .bind(user)
                     .bind(r.key())
@@ -304,7 +304,7 @@ macro_rules! sql_store {
             }
 
             async fn remove_team_member(&self, team: i64, user: i64) -> Result<(), Error> {
-                sqlx::query(&statement("delete from team_members where team_id = ? and user_id = ?", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("delete from team_members where team_id = ? and user_id = ?", $numbered)))
                     .bind(team)
                     .bind(user)
                     .execute(&self.pool)
@@ -314,7 +314,7 @@ macro_rules! sql_store {
             }
 
             async fn team_members(&self, team: i64) -> Result<Vec<Member<R>>, Error> {
-                let rows = sqlx::query_as(&statement("select user_id, role from team_members where team_id = ? order by user_id", $numbered))
+                let rows = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select user_id, role from team_members where team_id = ? order by user_id", $numbered)))
                     .bind(team)
                     .fetch_all(&self.pool)
                     .await
@@ -323,10 +323,10 @@ macro_rules! sql_store {
             }
 
             async fn teams_of(&self, user: i64) -> Result<Vec<(Team, R)>, Error> {
-                let rows: Vec<(i64, Uuid<Team>, Option<i64>, String, String)> = sqlx::query_as(&statement(
+                let rows: Vec<(i64, Uuid<Team>, Option<i64>, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement(
                     "select t.id, t.uuid, t.organization_id, t.name, m.role from teams t join team_members m on m.team_id = t.id where m.user_id = ? order by t.id",
                     $numbered,
-                ))
+                )))
                 .bind(user)
                 .fetch_all(&self.pool)
                 .await
@@ -335,7 +335,7 @@ macro_rules! sql_store {
             }
 
             async fn org_teams(&self, org: i64) -> Result<Vec<Team>, Error> {
-                let rows: Vec<TeamRow> = sqlx::query_as(&statement("select id, uuid, organization_id, name from teams where organization_id = ? order by id", $numbered))
+                let rows: Vec<TeamRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select id, uuid, organization_id, name from teams where organization_id = ? order by id", $numbered)))
                     .bind(org)
                     .fetch_all(&self.pool)
                     .await
@@ -350,10 +350,10 @@ macro_rules! sql_store {
                 };
                 let uuid = Uuid::new();
                 let mut tx = self.pool.begin().await.map_err(failed)?;
-                sqlx::query(&statement(
+                sqlx::query(sqlx::AssertSqlSafe(&*statement(
                     "insert into team_invitations (uuid, scope, scope_id, email, role, token_hash, invited_by, expires_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
                     $numbered,
-                ))
+                )))
                 .bind(uuid)
                 .bind(scope)
                 .bind(scope_id)
@@ -371,10 +371,10 @@ macro_rules! sql_store {
             }
 
             async fn invitation(&self, token_hash: &str) -> Result<Option<Invitation<R, O>>, Error> {
-                let row: Option<InvitationRow> = sqlx::query_as(&statement(
+                let row: Option<InvitationRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement(
                     "select id, uuid, scope, scope_id, email, role, invited_by, expires_at from team_invitations where token_hash = ?",
                     $numbered,
-                ))
+                )))
                 .bind(token_hash)
                 .fetch_optional(&self.pool)
                 .await
@@ -383,10 +383,10 @@ macro_rules! sql_store {
             }
 
             async fn team_invitations(&self, team: i64) -> Result<Vec<Invitation<R, O>>, Error> {
-                let rows: Vec<InvitationRow> = sqlx::query_as(&statement(
+                let rows: Vec<InvitationRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement(
                     "select id, uuid, scope, scope_id, email, role, invited_by, expires_at from team_invitations where scope = 'team' and scope_id = ? order by id",
                     $numbered,
-                ))
+                )))
                 .bind(team)
                 .fetch_all(&self.pool)
                 .await
@@ -395,10 +395,10 @@ macro_rules! sql_store {
             }
 
             async fn org_invitations(&self, org: i64) -> Result<Vec<Invitation<R, O>>, Error> {
-                let rows: Vec<InvitationRow> = sqlx::query_as(&statement(
+                let rows: Vec<InvitationRow> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement(
                     "select id, uuid, scope, scope_id, email, role, invited_by, expires_at from team_invitations where scope = 'org' and scope_id = ? order by id",
                     $numbered,
-                ))
+                )))
                 .bind(org)
                 .fetch_all(&self.pool)
                 .await
@@ -407,12 +407,12 @@ macro_rules! sql_store {
             }
 
             async fn delete_invitation(&self, id: i64) -> Result<(), Error> {
-                sqlx::query(&statement("delete from team_invitations where id = ?", $numbered)).bind(id).execute(&self.pool).await.map_err(failed)?;
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("delete from team_invitations where id = ?", $numbered))).bind(id).execute(&self.pool).await.map_err(failed)?;
                 Ok(())
             }
 
             async fn current_team_id(&self, user: i64) -> Result<Option<i64>, Error> {
-                let row: Option<(Option<i64>,)> = sqlx::query_as(&statement("select current_team_id from users where id = ?", $numbered))
+                let row: Option<(Option<i64>,)> = sqlx::query_as(sqlx::AssertSqlSafe(&*statement("select current_team_id from users where id = ?", $numbered)))
                     .bind(user)
                     .fetch_optional(&self.pool)
                     .await
@@ -421,7 +421,7 @@ macro_rules! sql_store {
             }
 
             async fn set_current_team_id(&self, user: i64, team: Option<i64>) -> Result<(), Error> {
-                sqlx::query(&statement("update users set current_team_id = ? where id = ?", $numbered))
+                sqlx::query(sqlx::AssertSqlSafe(&*statement("update users set current_team_id = ? where id = ?", $numbered)))
                     .bind(team)
                     .bind(user)
                     .execute(&self.pool)
